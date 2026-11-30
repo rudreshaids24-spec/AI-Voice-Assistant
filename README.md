@@ -1,5 +1,5 @@
 # AI-Voice-Assistant
-***# PNS - Python Voice Assistant 🎙️***
+***# Python Voice Assistant 🎙️***
 
 
 
