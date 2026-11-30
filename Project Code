@@ -1,0 +1,349 @@
+import pyttsx3
+import speech_recognition as sr
+import webbrowser
+import datetime
+import pyjokes
+import os
+import time
+import wikipedia
+import subprocess
+
+# For the visual indicator, we'll use a simple print statement with an emoji
+# to simulate an icon change in the console.
+
+# --- Configuration Settings ---
+VOICE_ID = 1
+SPEAKING_RATE = 170
+
+# IMPORTANT: Change FOLDER_BASE_PATH to a location where you want new folders created.
+# This defaults to a folder in your user's Documents directory.
+FOLDER_BASE_PATH = os.path.join(os.path.expanduser('~'), 'Documents', 'Assistant_Folders')
+MOVIE_FOLDER = os.path.join(os.path.expanduser('~'), 'Videos') # IMPORTANT: Adjust if your movie location is different
+
+APPLICATIONS = {
+    # Using simple executable names for common system apps relies on system PATH
+    "notepad": "notepad.exe",
+    "calculator": "calc.exe", 
+    "word": "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE" # Adjust Office path if needed
+}
+
+WEBSITES = {
+    "youtube": "https://www.youtube.com/",
+    "instagram": "https://www.instagram.com/",
+    "facebook": "https://www.facebook.com/",
+    "gemini": "https://gemini.google.com/",
+    "perplexity": "https://www.perplexity.ai/",
+    "google": "https://www.google.com/",
+}
+# --- End of Configuration ---
+
+def sptext():
+    """
+    Listens for a voice command and returns the recognized text.
+    Includes console indicators (mic icon simulation).
+    """
+    recognizer = sr.Recognizer()
+    with sr.Microphone() as source:
+        # --- Microphone Icon Simulation: Listening ---
+        print("\n🎤 Listening...") 
+        recognizer.adjust_for_ambient_noise(source, duration=1.0)
+        try:
+            audio = recognizer.listen(source, timeout=5, phrase_time_limit=10)
+        except sr.WaitTimeoutError:
+            print("🚫 No speech detected. Timeout.")
+            return ""
+
+        try:
+            # --- Microphone Icon Simulation: Recognizing ---
+            print("🧠 Recognizing...")
+            data = recognizer.recognize_google(audio)
+            print("You said:", data)
+            return data.lower()
+        except sr.UnknownValueError:
+            print("🚫 Sorry, I didn't get that. Please try again.")
+            return ""
+        except sr.RequestError as e:
+            print(f"🚫 Could not request results from Google Speech Recognition service; {e}")
+            return ""
+
+def speechtx(text):
+    """Converts a string of text to speech."""
+    engine = pyttsx3.init()
+    voices = engine.getProperty('voices')
+    engine.setProperty('voice', voices[VOICE_ID].id)
+    engine.setProperty('rate', SPEAKING_RATE)
+    engine.say(text)
+    engine.runAndWait()
+
+# --- System Control Functions ---
+
+def shut_down_system():
+    """Executes the system shutdown command for Windows with a 30-second delay."""
+    speechtx("I am initiating system shutdown in 30 seconds. Say 'cancel shutdown' to abort.")
+    # Executes the Windows shutdown command: /s is for shutdown, /t 30 is for a 30-second delay
+    try:
+        subprocess.run(["shutdown", "/s", "/t", "30"], check=True)
+    except Exception as e:
+        speechtx("Failed to initiate shutdown. Check permissions or OS.")
+
+def restart_system():
+    """Executes the system restart command for Windows with a 30-second delay."""
+    speechtx("I am initiating system restart in 30 seconds. Say 'cancel shutdown' to abort.")
+    # Executes the Windows restart command: /r is for restart, /t 30 is for a 30-second delay
+    try:
+        subprocess.run(["shutdown", "/r", "/t", "30"], check=True)
+    except Exception as e:
+        speechtx("Failed to initiate restart. Check permissions or OS.")
+
+def cancel_shutdown_or_restart():
+    """Cancels a pending system shutdown or restart."""
+    # Executes the Windows abort command: /a is for abort
+    try:
+        subprocess.run(["shutdown", "/a"], check=True)
+        speechtx("System shutdown or restart has been cancelled.")
+    except Exception as e:
+        speechtx("No pending shutdown or restart found.")
+
+
+# --- Advanced Features ---
+def get_time():
+    """Tells the current time."""
+    current_time = datetime.datetime.now().strftime("%I:%M %p")
+    speechtx(f"The current time is {current_time}")
+
+def get_date():
+    """Tells the current date."""
+    today = datetime.date.today().strftime("%B %d, %Y")
+    speechtx(f"Today's date is {today}")
+
+def tell_joke():
+    """Tells a joke."""
+    joke = pyjokes.get_joke(language="en", category="neutral")
+    speechtx(joke)
+
+def search_wikipedia(command):
+    """Searches Wikipedia for a given topic."""
+    speechtx("Just a moment, looking up that information.")
+    
+    topic = ""
+    prefixes = ["tell me about", "what is", "who is", "search wikipedia for"]
+    
+    # Extract topic from command
+    for prefix in prefixes:
+        if command.startswith(prefix):
+            topic = command[len(prefix):].strip()
+            break
+            
+    if not topic:
+        speechtx("Please tell me what topic you want to know about.")
+        return
+
+    try:
+        summary = wikipedia.summary(topic, sentences=3, auto_suggest=True, redirect=True) 
+        speechtx(f"According to Wikipedia, {summary}")
+        
+    except wikipedia.exceptions.PageError:
+        speechtx(f"Sorry, I could not find information on the topic {topic}.")
+    except wikipedia.exceptions.DisambiguationError:
+        speechtx("That topic is too broad. Can you be more specific?")
+    except Exception as e:
+        speechtx("An unexpected error occurred during the Wikipedia search.")
+
+def play_movie():
+    """Plays a movie from a configured directory."""
+    # Using the configured MOVIE_FOLDER variable
+    if os.path.exists(MOVIE_FOLDER):
+        # Filter for common video extensions (optional, but good practice)
+        video_extensions = ('.mp4', '.mkv', '.avi', '.mov')
+        
+        list_movies = [f for f in os.listdir(MOVIE_FOLDER) 
+                       if os.path.isfile(os.path.join(MOVIE_FOLDER, f)) and f.lower().endswith(video_extensions)]
+        
+        if list_movies:
+            speechtx("Please enter the number of the movie you would like to play.")
+            print("\n🎞️ Available Movies:")
+            for i, movie in enumerate(list_movies):
+                print(f"  {i + 1}. {movie}")
+            
+            command = sptext()
+            try:
+                choice = int(command)
+                if 1 <= choice <= len(list_movies):
+                    movie_path = os.path.join(MOVIE_FOLDER, list_movies[choice - 1])
+                    os.startfile(movie_path) # Uses the default application to open the file
+                    speechtx(f"Playing {list_movies[choice - 1]}")
+                else:
+                    speechtx("Invalid choice.")
+            except (ValueError, IndexError):
+                speechtx("Sorry, I didn't understand that. Please say the number of the movie.")
+        else:
+            speechtx("Sorry, there are no movies in the specified folder.")
+    else:
+        speechtx("The movie directory does not exist or is inaccessible. Please check the MOVIE_FOLDER setting.")
+
+def open_application(command):
+    """Opens a system application or website based on the command."""
+    app_name = command.replace("open", "").strip()
+
+    if app_name in APPLICATIONS:
+        try:
+            subprocess.Popen(APPLICATIONS[app_name])
+            speechtx(f"Opening {app_name}.")
+        except FileNotFoundError:
+            speechtx(f"Sorry, I could not find the file for {app_name}. Please check the path in the code.")
+        except Exception as e:
+            speechtx(f"An error occurred while trying to open {app_name}.")
+            print(f"Error: {e}")
+    elif app_name in WEBSITES:
+        try:
+            webbrowser.open(WEBSITES[app_name])
+            speechtx(f"Opening {app_name}.")
+        except Exception as e:
+            speechtx(f"Sorry, I couldn't open the browser. Error: {e}")
+    elif app_name in ["camera", "webcam"]:
+        try:
+            # Windows modern camera app launch protocol
+            subprocess.Popen(["start", "microsoft.windows.camera:"], shell=True)
+            speechtx("Opening the camera.")
+        except Exception as e:
+            speechtx(f"An error occurred while trying to open the camera.")
+            print(f"Error: {e}")
+    else:
+        # Fallback for applications in system PATH (like 'chrome', 'mspaint', etc.)
+        try:
+            subprocess.Popen([app_name])
+            speechtx(f"Opening {app_name}.")
+        except FileNotFoundError:
+            speechtx(f"Sorry, I don't know how to open {app_name}.")
+        except Exception as e:
+            speechtx(f"An error occurred while trying to open {app_name}.")
+            print(f"Error: {e}")
+
+def play_youtube_song():
+    """Prompts the user for a song and plays it on YouTube."""
+    speechtx("What song would you like to hear?")
+    song = sptext()
+    if song:
+        speechtx(f"Playing {song} on YouTube.")
+        webbrowser.open(f"https://www.youtube.com/results?search_query={song.replace(' ', '+')}")
+    else:
+        speechtx("Sorry, I couldn't understand the song title.")
+
+def google_search_query():
+    """Prompts the user for a search query and performs a Google search."""
+    speechtx("What would you like to search for?")
+    search_query = sptext()
+    if search_query:
+        speechtx(f"Searching for {search_query} on Google.")
+        webbrowser.open(f"https://www.google.com/search?q={search_query.replace(' ', '+')}")
+    else:
+        speechtx("Sorry, I couldn't understand your search query.")
+
+def create_new_folder():
+    """Prompts for a folder name and creates it in the configured base path (Documents)."""
+    speechtx("What should I name the new folder?")
+    folder_name = sptext() 
+
+    if not folder_name:
+        speechtx("I couldn't get a name. Please try again.")
+        return
+
+    # Simple sanitization of folder name
+    safe_folder_name = "".join(c for c in folder_name if c.isalnum() or c in (' ', '_', '-')).strip()
+    if not safe_folder_name:
+        speechtx("The folder name you provided is invalid.")
+        return
+        
+    full_path = os.path.join(FOLDER_BASE_PATH, safe_folder_name)
+
+    try:
+        os.makedirs(full_path, exist_ok=False) # exist_ok=False prevents overwriting or reporting success if it exists
+        speechtx(f"Successfully created the folder named {safe_folder_name}.")
+        print(f"Folder created at: {full_path}")
+    except FileExistsError:
+         speechtx(f"The folder named {safe_folder_name} already exists.")
+    except Exception as e:
+        speechtx(f"Sorry, I failed to create the folder. Please check my permissions.")
+        print(f"Folder creation error: {e}")
+
+
+# A dictionary to map direct commands to functions
+command_map = {
+    "what is your name": lambda: speechtx("My name is PNS. I was created by a smart developer."),
+    "how old are you": lambda: speechtx("I don't have an age in human years, but my software is always being updated."),
+    "tell me the time": get_time,
+    "what is the time": get_time,
+    "tell me the date": get_date,
+    "what is the date": get_date,
+    "tell me a joke": tell_joke,
+    "i need a joke": tell_joke,
+    "play movie": play_movie
+}
+
+# --- Welcome Message with Commands (UPDATED) ---
+def display_commands():
+    """Prints and speaks the list of available commands."""
+    commands = [
+        "Hello, I am PNS, your personal voice assistant. I can do a few things:",
+        "1. Say 'tell me about [topic]', 'what is [topic]', or 'who is [person]'.",
+        "2. Say 'open [app/service name]' (e.g., **notepad**, **calculator**, **camera**, **youtube**, **gemini**, **instagram**).",
+        "3. Say 'create a folder'. (Creates a new folder in Documents/Assistant_Folders)",
+        "4. Say 'play song' or 'search [query]' (This performs a Google Search).",
+        "5. Say 'shutdown' or 'restart' to control the system with a 30 second delay.",
+        "6. Say 'cancel shutdown' to abort any pending system control.",
+        "7. Say 'exit' or 'goodbye' to quit."
+    ]
+    
+    # Print the commands for the user to see
+    print("\n" + "=" * 70)
+    for cmd in commands: 
+        print(f"INFO: {cmd}")
+    print("=" * 70)
+    
+    # Speak the main welcome line
+    speechtx(commands[0] + " To get started, say a command like 'tell me about' or 'open notepad'.")
+
+if __name__ == '__main__':
+    # Ensure the base folder for new folders exists when the assistant starts
+    if not os.path.exists(FOLDER_BASE_PATH):
+        try:
+            os.makedirs(FOLDER_BASE_PATH, exist_ok=True)
+            print(f"Base folder created at: {FOLDER_BASE_PATH}")
+        except Exception as e:
+            print(f"Warning: Could not create base folder at {FOLDER_BASE_PATH}. Error: {e}")
+            
+    # Call the new display function
+    display_commands()
+    
+    while True:
+        command = sptext()
+        
+        if "open" in command:
+            open_application(command)
+        elif "create a folder" in command or "create folder" in command or "make folder" in command:
+            create_new_folder()
+        elif "play song" in command:
+            play_youtube_song()
+        elif "search" in command:
+            # Simple check to trigger the search function
+            google_search_query()
+        elif "tell me about" in command or "what is" in command or "who is" in command:
+            search_wikipedia(command)
+        # --- SYSTEM CONTROL LOGIC ---
+        elif "shutdown" in command and "cancel" not in command:
+            shut_down_system() 
+        elif "restart" in command and "cancel" not in command:
+            restart_system() 
+        elif "cancel shutdown" in command or "abort shutdown" in command:
+            cancel_shutdown_or_restart()
+        # --- END SYSTEM CONTROL LOGIC ---
+        elif "exit" in command or "goodbye" in command or "stop" in command:
+            speechtx("Thank you for using me. Goodbye!")
+            break
+        elif command in command_map:
+            # Execute function from command_map
+            command_map[command]()
+        elif command: # Handles commands not understood, but not empty
+            speechtx("Sorry, I didn't understand that command. Please refer to the command list.")
+
+        time.sleep(1)
